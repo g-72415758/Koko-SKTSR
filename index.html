@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Kokurikulum SKTSR</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root { --primary: #2c3e50; --secondary: #3498db; --success: #27ae60; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #eef2f3; margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: auto; background: white; padding: 20px; border-radius: 12px; shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        
+        header { text-align: center; border-bottom: 3px solid var(--secondary); margin-bottom: 20px; padding-bottom: 10px; }
+        .nav-tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid #ddd; padding-bottom: 10px; }
+        .tab-btn { padding: 10px 20px; cursor: pointer; border: none; background: #ddd; border-radius: 5px; font-weight: bold; }
+        .tab-btn.active { background: var(--secondary); color: white; }
+
+        .form-section { display: none; }
+        .form-section.active { display: block; }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 15px; }
+        label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 0.9em; color: #555; }
+        input, select, textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+        
+        .photo-area { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 15px 0; }
+        .photo-box { border: 2px dashed #bbb; height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f9f9f9; position: relative; }
+        .photo-box img { width: 100%; height: 100%; object-fit: cover; }
+
+        .btn-save { background: var(--success); color: white; padding: 15px 30px; border: none; border-radius: 8px; cursor: pointer; width: 100%; font-size: 1.1em; }
+        
+        /* Style untuk Senarai Rekod */
+        .record-card { border: 1px solid #ddd; padding: 15px; margin-bottom: 10px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; background: #fff; }
+        .btn-pdf { background: #e74c3c; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; }
+
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1 style="margin:0; font-size: 1.5em;">SK TAMAN SERI RAMPAI</h1>
+        <p style="margin:5px 0; color: #666;">Sistem Laporan Aktiviti Kokurikulum 2026</p>
+    </header>
+
+    <div class="nav-tabs no-print">
+        <button class="tab-btn active" onclick="showTab('form')">Isi Laporan Baru</button>
+        <button class="tab-btn" onclick="showTab('archive'); loadRecords();">Arkib Laporan</button>
+    </div>
+
+    <div id="form-section" class="form-section active">
+        <form id="kokuForm">
+            <div class="grid">
+                <div><label>Tahun</label><input type="text" id="tahun" value="2026" readonly></div>
+                <div>
+                    <label>Jenis Perjumpaan</label>
+                    <select id="jenis">
+                        <option>Unit Beruniform</option>
+                        <option>Kelab dan Persatuan</option>
+                        <option>Sukan dan Permainan</option>
+                    </select>
+                </div>
+                <div><label>Unit/Kelab/Sukan</label><input type="text" id="unit" required></div>
+            </div>
+
+            <div class="grid">
+                <div><label>Tarikh</label><input type="date" id="tarikh" required></div>
+                <div><label>Masa</label><input type="time" id="masa" required></div>
+                <div><label>Tempat</label><input type="text" id="tempat" required></div>
+                <div><label>Kehadiran (Murid)</label><input type="number" id="kehadiran"></div>
+            </div>
+
+            <label>Aktiviti</label><textarea id="aktiviti" rows="3" placeholder="Huraikan aktiviti..."></textarea><br>
+            <label>Objektif</label><textarea id="objektif" rows="2"></textarea><br>
+            
+            <div class="grid">
+                <div><label>Impak</label><textarea id="impak" rows="2"></textarea></div>
+                <div><label>Penambahbaikan</label><textarea id="penambahbaikan" rows="2"></textarea></div>
+            </div>
+
+            <label>Muat Naik 3 Gambar (Lampiran)</label>
+            <input type="file" id="imgInput" multiple accept="image/*" onchange="handleImages(event)">
+            <div class="photo-area" id="photoPreview">
+                <div class="photo-box">Slot 1</div>
+                <div class="photo-box">Slot 2</div>
+                <div class="photo-box">Slot 3</div>
+            </div>
+
+            <button type="button" class="btn-save" onclick="saveData()">Simpan Rekod & Jana PDF</button>
+        </form>
+    </div>
+
+    <div id="archive-section" class="form-section">
+        <h3>Rekod Laporan Tersimpan</h3>
+        <div id="recordsList">
+            </div>
+    </div>
+</div>
+
+<script>
+    let currentImages = [];
+
+    function showTab(tab) {
+        document.querySelectorAll('.form-section').forEach(s => s.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(tab + '-section').classList.add('active');
+        event.currentTarget.classList.add('active');
+    }
+
+    function handleImages(event) {
+        const files = event.target.files;
+        const preview = document.getElementById('photoPreview');
+        preview.innerHTML = '';
+        currentImages = [];
+
+        for (let i = 0; i < Math.min(files.length, 3); i++) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const div = document.createElement('div');
+                div.className = 'photo-box';
+                div.innerHTML = `<img src="${e.target.result}">`;
+                preview.appendChild(div);
+                currentImages.push(e.target.result);
+            }
+            reader.readAsDataURL(files[i]);
+        }
+    }
+
+    function saveData() {
+        const report = {
+            id: Date.now(),
+            tahun: '2026',
+            jenis: document.getElementById('jenis').value,
+            unit: document.getElementById('unit').value,
+            tarikh: document.getElementById('tarikh').value,
+            masa: document.getElementById('masa').value,
+            tempat: document.getElementById('tempat').value,
+            kehadiran: document.getElementById('kehadiran').value,
+            aktiviti: document.getElementById('aktiviti').value,
+            objektif: document.getElementById('objektif').value,
+            impak: document.getElementById('impak').value,
+            penambahbaikan: document.getElementById('penambahbaikan').value,
+            images: currentImages
+        };
+
+        if(!report.unit || !report.tarikh) return alert("Sila isi Nama Unit dan Tarikh!");
+
+        // Simpan ke LocalStorage
+        let records = JSON.parse(localStorage.getItem('koku_records') || '[]');
+        records.push(report);
+        localStorage.setItem('koku_records', JSON.stringify(records));
+
+        alert("Rekod berjaya disimpan!");
+        generatePDF(report);
+        document.getElementById('kokuForm').reset();
+        document.getElementById('photoPreview').innerHTML = '<div class="photo-box">Slot 1</div><div class="photo-box">Slot 2</div><div class="photo-box">Slot 3</div>';
+    }
+
+    function loadRecords() {
+        const list = document.getElementById('recordsList');
+        const records = JSON.parse(localStorage.getItem('koku_records') || '[]');
+        list.innerHTML = records.length ? '' : '<p>Tiada rekod dijumpai.</p>';
+
+        records.forEach(r => {
+            const card = document.createElement('div');
+            card.className = 'record-card';
+            card.innerHTML = `
+                <div>
+                    <strong>${r.unit}</strong><br>
+                    <small>${r.tarikh} | ${r.jenis}</small>
+                </div>
+                <button class="btn-pdf" onclick='downloadOldRecord(${JSON.stringify(r)})'>Muat Turun PDF</button>
+            `;
+            list.appendChild(card);
+        });
+    }
+
+    function downloadOldRecord(data) {
+        generatePDF(data);
+    }
+
+    function generatePDF(data) {
+        const content = `
+            <div style="padding:20px; border:2px solid #333;">
+                <h2 style="text-align:center;">LAPORAN AKTIVITI KOKURIKULUM 2026</h2>
+                <h3 style="text-align:center;">SK TAMAN SERI RAMPAI</h3>
+                <hr>
+                <table style="width:100%; border-collapse: collapse;">
+                    <tr><td style="width:30%"><b>UNIT:</b></td><td>${data.unit}</td></tr>
+                    <tr><td><b>JENIS:</b></td><td>${data.jenis}</td></tr>
+                    <tr><td><b>TARIKH:</b></td><td>${data.tarikh}</td></tr>
+                    <tr><td><b>MASA/TEMPAT:</b></td><td>${data.masa} / ${data.tempat}</td></tr>
+                    <tr><td><b>KEHADIRAN:</b></td><td>${data.kehadiran} orang</td></tr>
+                </table>
+                <p><b>AKTIVITI:</b><br>${data.aktiviti}</p>
+                <p><b>OBJEKTIF:</b><br>${data.objektif}</p>
+                <div style="display:flex; gap:10px;">
+                    <div style="flex:1"><b>IMPAK:</b><br>${data.impak}</div>
+                    <div style="flex:1"><b>PENAMBAHBAIKAN:</b><br>${data.penambahbaikan}</div>
+                </div>
+                <h4>LAMPIRAN BERGAMBAR:</h4>
+                <div style="display:flex; gap:5px;">
+                    ${data.images.map(img => `<img src="${img}" style="width:30%; height:150px; object-fit:cover; border:1px solid #ccc;">`).join('')}
+                </div>
+            </div>
+        `;
+
+        const worker = html2pdf().from(content).set({
+            margin: 10,
+            filename: `Laporan_${data.unit}_${data.tarikh}.pdf`,
+            html2canvas: { scale: 2 },
+            jsPDF: { orientation: 'portrait' }
+        }).save();
+    }
+</script>
+
+</body>
+</html>
